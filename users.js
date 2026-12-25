@@ -13,7 +13,7 @@ module.exports = (app, db, send) => {
     next();
   };
   const valid = ({ nama, email, status }) =>
-    nama?.trim() && /^\S+@\S+\.\S+$/.test(email) && ['aktif', 'menunggu', 'nonaktif'].includes(status);
+    /^\p{L}[\p{L} .,'-]{1,99}$/u.test(nama?.trim() ?? '') && /^\S+@\S+\.\S+$/.test(email) && ['aktif', 'menunggu', 'nonaktif'].includes(status);
   const save = async (res, sql, params) => {
     try {
       const [result] = await db.execute(sql, params);

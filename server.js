@@ -25,7 +25,7 @@ async function issueTokens(user) {
 
 app.post('/auth/register', async (req, res) => {
   const { nama, email, password, role } = req.body ?? {};
-  if (!nama?.trim() || !/^\S+@\S+\.\S+$/.test(email) || !(password?.length >= 8) || !['PASIEN', 'DOKTER'].includes(role))
+  if (!/^\p{L}[\p{L} .,'-]{1,99}$/u.test(nama?.trim() ?? '') || !/^\S+@\S+\.\S+$/.test(email) || !(password?.length >= 8) || !['PASIEN', 'DOKTER'].includes(role))
     return send(res, 400, 'Data tidak valid (password minimal 8 karakter)');
   const kode = role === 'PASIEN' ? 'P' + crypto.randomBytes(4).toString('hex').toUpperCase() : null;
   try {

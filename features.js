@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 
-const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s))
+  && new Date(s).toISOString().startsWith(s);
 const isTime = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 const like = (q = '') => `%${q}%`;
 
@@ -14,6 +15,13 @@ module.exports = (app, db, send) => {
     req.user = user;
     next();
   };
+  app.use((req, res, next) => {
+    const note = req.body?.catatan;
+    if (note !== undefined && !/^[\p{L}\d\s.,:;'"()\/%+?!-]{0,500}$/u.test(note))
+      return send(res, 400, 'Catatan berisi simbol yang tidak diperbolehkan');
+    next();
+  });
+  const today = () => new Date().toLocaleDateString('sv');
   const dokter = allow('DOKTER');
   const pasien = allow('PASIEN');
   const both = allow('DOKTER', 'PASIEN');
@@ -49,8 +57,9 @@ module.exports = (app, db, send) => {
     'SELECT id, nama, email, kode_pasien FROM users WHERE id = ?', [req.user.id]));
 
   // ---------- Resep ----------
-  const resepValid = (b) => b.nama_obat?.trim() && b.dosis?.trim() && isDate(b.tanggal_mulai)
-    && Number.isInteger(b.durasi_hari) && b.durasi_hari > 0;
+  const resepValid = (b) => /^[\p{L}\d -]{2,100}$/u.test(b.nama_obat?.trim() ?? '')
+    && /^[\p{L}\d .,\/-]{1,50}$/u.test(b.dosis?.trim() ?? '') && isDate(b.tanggal_mulai)
+    && Number.isInteger(b.durasi_hari) && b.durasi_hari > 0 && b.durasi_hari <= 365;
   const resepValues = (b) => [b.nama_obat.trim(), b.dosis.trim(), b.tanggal_mulai, b.durasi_hari, b.catatan ?? ''];
 
   app.get('/resep', both, (req, res) => list(res,
@@ -60,14 +69,20 @@ module.exports = (app, db, send) => {
   app.post('/resep', dokter, (req, res) => {
     const b = req.body ?? {};
     if (!resepValid(b) || !b.id_pasien) return send(res, 400, 'Data resep tidak valid');
+    if (b.tanggal_mulai < today()) return send(res, 400, 'Tanggal mulai minimal hari ini');
     return change(res,
       `INSERT INTO resep (id_pasien, id_dokter, nama_obat, dosis, tanggal_mulai, durasi_hari, catatan)
        SELECT id_pasien, id_dokter, ?, ?, ?, ?, ? FROM dokter_pasien WHERE id_dokter = ? AND id_pasien = ?`,
       [...resepValues(b), req.user.id, b.id_pasien], true);
   });
-  app.put('/resep/:id', dokter, (req, res) => {
+  app.put('/resep/:id', dokter, async (req, res) => {
     const b = req.body ?? {};
     if (!resepValid(b)) return send(res, 400, 'Data resep tidak valid');
+    const [[old]] = await db.execute('SELECT tanggal_mulai FROM resep WHERE id = ? AND id_dokter = ?',
+      [req.params.id, req.user.id]);
+    // tanggal lama boleh tetap, tanggal baru minimal hari ini
+    if (b.tanggal_mulai < today() && b.tanggal_mulai !== old?.tanggal_mulai)
+      return send(res, 400, 'Tanggal mulai minimal hari ini');
     return change(res,
       'UPDATE resep SET nama_obat=?, dosis=?, tanggal_mulai=?, durasi_hari=?, catatan=? WHERE id=? AND id_dokter=?',
       [...resepValues(b), req.params.id, req.user.id]);
