@@ -124,9 +124,10 @@ module.exports = (app, db, send) => {
   app.get('/dashboard', dokter, async (req, res) => {
     const [rows] = await db.execute(
       `SELECT u.id, u.nama,
-         SUM(GREATEST(LEAST(r.durasi_hari, DATEDIFF(CURDATE(), r.tanggal_mulai) + 1), 0)) AS target,
+         SUM(GREATEST(LEAST(r.durasi_hari, DATEDIFF(CURDATE(), r.tanggal_mulai) + (j.jam_minum <= CURTIME())), 0)) AS target,
          SUM((SELECT COUNT(*) FROM log_konsumsi l WHERE l.id_jadwal = j.id
-              AND l.tanggal >= r.tanggal_mulai AND l.tanggal < r.tanggal_mulai + INTERVAL r.durasi_hari DAY)) AS diminum
+              AND l.tanggal >= r.tanggal_mulai AND l.tanggal < r.tanggal_mulai + INTERVAL r.durasi_hari DAY
+              AND TIMESTAMP(l.tanggal, j.jam_minum) <= NOW())) AS diminum
        FROM resep r JOIN jadwal j ON j.id_resep = r.id JOIN users u ON u.id = r.id_pasien
        WHERE r.id_dokter = ? GROUP BY u.id, u.nama`, [req.user.id]);
     send(res, 200, 'OK', rows.map(({ id, nama, target, diminum }) => {
