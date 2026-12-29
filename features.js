@@ -96,7 +96,10 @@ module.exports = (app, db, send) => {
      WHERE r.${req.user.role === 'DOKTER' ? 'id_dokter' : 'id_pasien'} = ? AND r.nama_obat LIKE ?
      ORDER BY j.jam_minum`, [req.user.id, like(req.query.q)]));
   app.get('/jadwal/hari-ini', pasien, (req, res) => list(res,
-    `SELECT j.id, j.jam_minum, r.nama_obat, r.dosis, l.id AS id_log FROM jadwal j
+    `SELECT j.id, j.jam_minum, r.nama_obat, r.dosis, l.id AS id_log,
+       CASE WHEN l.id IS NOT NULL THEN 'Diminum'
+            WHEN j.jam_minum < CURTIME() THEN 'Terlewat' ELSE 'Menunggu' END AS status
+     FROM jadwal j
      JOIN resep r ON r.id = j.id_resep
      LEFT JOIN log_konsumsi l ON l.id_jadwal = j.id AND l.tanggal = CURDATE()
      WHERE r.id_pasien = ? AND CURDATE() >= r.tanggal_mulai
