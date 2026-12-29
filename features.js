@@ -121,8 +121,8 @@ module.exports = (app, db, send) => {
   const ownLog = 'JOIN jadwal j ON j.id = l.id_jadwal JOIN resep r ON r.id = j.id_resep';
   app.get('/log', pasien, (req, res) => list(res,
     `SELECT l.*, r.nama_obat, j.jam_minum FROM log_konsumsi l ${ownLog}
-     WHERE r.id_pasien = ? AND r.nama_obat LIKE ? ORDER BY l.tanggal DESC, j.jam_minum`,
-    [req.user.id, like(req.query.q)]));
+     WHERE r.id_pasien = ? AND (r.nama_obat LIKE ? OR l.tanggal LIKE ?) ORDER BY l.tanggal DESC, j.jam_minum`,
+    [req.user.id, like(req.query.q), like(req.query.q)]));
   app.post('/log', pasien, (req, res) => change(res,
     `INSERT INTO log_konsumsi (id_jadwal, tanggal, waktu_konfirmasi, catatan)
      SELECT j.id, CURDATE(), NOW(), ? FROM jadwal j JOIN resep r ON r.id = j.id_resep
